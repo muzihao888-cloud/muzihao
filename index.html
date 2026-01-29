@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 心理服务平台 | 极简深度解析</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-color: #1a73e8;
+            --primary-hover: #1557b0;
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-main: #202124;
+            --text-secondary: #5f6368;
+            --border-color: #dadce0;
+            --positive-color: #34a853;
+            --negative-color: #ea4335;
+        }
+
+        body { font-family: 'Noto Sans SC', sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; line-height: 1.6; }
+        .nav-header { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); padding: 12px 40px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid var(--border-color); }
+        .logo { font-size: 1.4rem; font-weight: 700; color: var(--primary-color); }
+        .auth-group { display: flex; gap: 8px; }
+        .auth-group input { padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 6px; outline: none; }
+        .container { max-width: 950px; margin: 40px auto; padding: 0 20px; }
+        
+        .glass-card { background: var(--card-bg); border-radius: 16px; padding: 35px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); margin-bottom: 25px; }
+        
+        textarea { width: 100%; height: 140px; padding: 18px; border: 1px solid var(--border-color); border-radius: 12px; resize: none; box-sizing: border-box; font-size: 1rem; background: #fafafa; margin-top: 15px;}
+        button { background-color: var(--primary-color); color: white; border: none; padding: 10px 24px; border-radius: 8px; cursor: pointer; font-weight: 500; transition: 0.2s; }
+        button:hover { background-color: var(--primary-hover); transform: translateY(-1px); }
+        
+        #result-area { display: none; margin-top: 25px; padding: 25px; background: #f1f8ff; border-radius: 12px; border-left: 6px solid var(--primary-color); }
+        .badge { background: var(--primary-color); color: white; padding: 3px 10px; border-radius: 15px; font-size: 0.8rem; }
+
+        /* 历史记录样式 */
+        .history-section { margin-top: 30px; }
+        .history-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 15px; border: 1px solid var(--border-color); transition: 0.2s; }
+        .history-card:hover { transform: translateX(5px); border-color: var(--primary-color); }
+        .h-date { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 5px; }
+        .h-text { font-weight: 500; margin-bottom: 8px; color: #333; }
+        .h-advice { font-size: 0.9rem; color: #666; border-top: 1px dotted #eee; margin-top: 10px; padding-top: 10px; }
+
+        .spinner { display: none; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3); border-radius: 50%; border-top-color: #fff; animation: spin 1s linear infinite; margin-right: 8px; vertical-align: middle; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        /* 图表容器样式 */
+        .chart-container { position: relative; height: 350px; width: 100%; }
+        
+        /* 数据仪表板 */
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 15px; margin-bottom: 30px; }
+        .stat-card { background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); border-radius: 12px; padding: 20px; text-align: center; }
+        .stat-card.positive { background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%); }
+        .stat-card.negative { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+        .stat-card.neutral { background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%); }
+        .stat-value { font-size: 1.8rem; font-weight: 700; margin: 10px 0; }
+        .stat-label { font-size: 0.9rem; color: rgba(0,0,0,0.7); }
+
+        /* 选项卡 */
+        .tab-buttons { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-btn { padding: 8px 16px; border: 2px solid var(--border-color); background: white; border-radius: 8px; cursor: pointer; font-weight: 500; transition: 0.2s; }
+        .tab-btn.active { background: var(--primary-color); color: white; border-color: var(--primary-color); }
+        .tab-btn:hover { border-color: var(--primary-color); }
+
+        /* 隐藏的图表 */
+        .chart-view { display: none; }
+        .chart-view.active { display: block; }
+
+        /* 分布柱状图 */
+        .distribution-info { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+        /* 导出按钮 */
+        .export-btn { background-color: var(--positive-color); color: #fff; border-color: var(--positive-color); }
+        .export-btn:hover { background-color: #2d844b; border-color: #2d844b; }
+
+        @media (max-width: 768px) {
+            .stats-grid { grid-template-columns: 1fr 1fr; }
+            .distribution-info { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<nav class="nav-header">
+    <div class="logo">PSY-AI.</div>
+    <div id="auth-section" class="auth-group">
+        <input type="text" id="username" placeholder="账号">
+        <input type="password" id="password" placeholder="密码">
+        <button onclick="handleLogin()">登录</button>
+        <button onclick="handleRegister()" style="background:none; color:var(--text-secondary);">注册</button>
+    </div>
+    <div id="user-info" style="display: none;">
+        <span style="color: var(--text-secondary);">欢迎回来, <b id="display-name" style="color:var(--text-main)"></b></span>
+        <button onclick="handleLogout()" style="background:none; color:var(--text-secondary); margin-left:10px;">退出</button>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="glass-card">
+        <h2 style="margin:0">倾诉此时的心情</h2>
+        <p style="color:var(--text-secondary); margin-bottom: 20px;">AI 将通过深度学习模型，为您分析情感状态并提供建议。</p>
+        <textarea id="mood-text" placeholder="在这里写下你的真实感受..."></textarea>
+        <div style="margin-top: 20px;">
+            <button id="analyze-btn" onclick="startAnalysis()">
+                <div id="btn-spinner" class="spinner"></div>
+                <span id="btn-text">开始 AI 分析</span>
+            </button>
+        </div>
+        <div id="result-area">
+            <h3 style="margin-top:0">最近一次分析报告</h3>
+            <div>情绪标签: <span id="res-label" class="badge">--</span></div>
+            <div style="margin-top:10px;">个性化建议: <div id="res-advice" style="color:#444; margin-top:5px;"></div></div>
+        </div>
+    </div>
+
+    <div id="chart-section" class="glass-card" style="display: none;">
+        <h3 style="margin-top: 0; margin-bottom: 20px;">📊 您的心理情绪分析数据</h3>
+        
+        <!-- 统计仪表板 -->
+        <div id="stats-section" style="display: none;">
+            <h4 style="margin-top: 0; color: var(--text-secondary);">情感统计概览</h4>
+            <div class="stats-grid">
+                <div class="stat-card positive">
+                    <div class="stat-label">积极评估</div>
+                    <div class="stat-value" id="stat-positive">0</div>
+                    <div class="stat-label" id="stat-positive-pct">0%</div>
+                </div>
+                <div class="stat-card negative">
+                    <div class="stat-label">消极评估</div>
+                    <div class="stat-value" id="stat-negative">0</div>
+                    <div class="stat-label" id="stat-negative-pct">0%</div>
+                </div>
+                <div class="stat-card neutral">
+                    <div class="stat-label">平均情绪</div>
+                    <div class="stat-value" id="stat-avg">--</div>
+                    <div class="stat-label">指数（-100 ~ +100）</div>
+                </div>
+                <div class="stat-card neutral">
+                    <div class="stat-label">总记录数</div>
+                    <div class="stat-value" id="stat-count">0</div>
+                    <div class="stat-label">次评估</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 选项卡 -->
+        <div class="tab-buttons">
+            <button class="tab-btn active" onclick="switchTab('trend')">📈 情绪波动趋势</button>
+            <button class="tab-btn" onclick="switchTab('distribution')">📊 情绪分布热力</button>
+            <button class="tab-btn" onclick="switchTab('weekly')">📅 周期性分析</button>
+            <button class="tab-btn export-btn" onclick="exportReport()">📥 导出报告</button>
+        </div>
+
+        <!-- 趋势图 -->
+        <div id="trend-view" class="chart-view active">
+            <div class="chart-container">
+                <!-- 使用 trendChart 作为“心理情绪波动曲线图”的核心画布 -->
+                <canvas id="trendChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 分布图 -->
+        <div id="distribution-view" class="chart-view">
+            <div class="distribution-info">
+                <div class="chart-container">
+                    <canvas id="distributionChart"></canvas>
+                </div>
+                <div>
+                    <h5>情绪强度分布</h5>
+                    <div id="distribution-stats" style="font-size:0.9rem; line-height:2;">
+                        <div>🟢 <strong id="dist-intense-positive">0</strong> 次极度积极 (90%+)</div>
+                        <div>💚 <strong id="dist-medium-positive">0</strong> 次中度积极 (60-90%)</div>
+                        <div>🟡 <strong id="dist-low-positive">0</strong> 次轻度积极 (50-60%)</div>
+                        <div>🔴 <strong id="dist-low-negative">0</strong> 次轻度消极 (40-50%)</div>
+                        <div>🟠 <strong id="dist-medium-negative">0</strong> 次中度消极 (10-40%)</div>
+                        <div>❌ <strong id="dist-intense-negative">0</strong> 次极度消极 (&lt;10%)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 周期分析 -->
+        <div id="weekly-view" class="chart-view">
+            <div class="chart-container">
+                <canvas id="weeklyChart"></canvas>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 15px;">
+                💡 <strong>趋势分析：</strong><span id="trend-insight">加载中...</span>
+            </p>
+        </div>
+    </div>
+
+    <div id="history-section" class="history-section" style="display: none;">
+        <h3 style="font-weight: 500;">历史评估追踪</h3>
+        <div id="history-list"></div>
+    </div>
+</div>
+
+<script>
+    const USER_API = "http://localhost:8080/api/user";
+    const PSY_API = "http://localhost:8080/api/psychology";
+    
+    // 全局图表实例，用于销毁重建（保留原有设计思想并扩展到 3 个图表）
+    let trendChartInstance = null;          // 情绪波动曲线图（核心）
+    let distributionChartInstance = null;   // 情绪强度分布柱状图
+    let weeklyChartInstance = null;         // 周期性分析图
+    let cachedHistoryData = [];             // 缓存历史记录，用于导出报告等功能
+
+    window.onload = () => {
+        const userId = localStorage.getItem('userId');
+        const username = localStorage.getItem('username');
+        if (userId && username) showLoggedIn(username);
+    };
+
+    async function handleRegister() {
+        const user = { username: document.getElementById('username').value, password: document.getElementById('password').value };
+        try {
+            const res = await fetch(`${USER_API}/register`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(user) });
+            const data = await res.json();
+            alert(data.message);
+        } catch(e) { alert("服务器连接失败"); }
+    }
+
+    async function handleLogin() {
+        const user = { username: document.getElementById('username').value, password: document.getElementById('password').value };
+        const res = await fetch(`${USER_API}/login`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(user) });
+        const data = await res.json();
+        if (data.status === "success") {
+            localStorage.setItem('userId', data.user.id);
+            localStorage.setItem('username', data.user.username);
+            showLoggedIn(data.user.username);
+        } else alert(data.message);
+    }
+
+    function showLoggedIn(name) {
+        document.getElementById('auth-section').style.display = 'none';
+        document.getElementById('user-info').style.display = 'block';
+        document.getElementById('display-name').innerText = name;
+        fetchHistory(); // 登录成功后加载历史记录并绘制图表
+    }
+
+    function handleLogout() { localStorage.clear(); location.reload(); }
+
+    async function fetchHistory() {
+        const userId = localStorage.getItem('userId');
+        if (!userId) return;
+        try {
+            const res = await fetch(`${PSY_API}/history/${userId}`);
+            const data = await res.json();
+
+            cachedHistoryData = data || [];
+            
+            // 渲染历史列表
+            const section = document.getElementById('history-section');
+            const list = document.getElementById('history-list');
+            section.style.display = 'block';
+            list.innerHTML = cachedHistoryData.length ? '' : '<p style="color:#999">暂无记录</p>';
+            
+            cachedHistoryData.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'history-card';
+                card.innerHTML = `
+                    <div class="h-date">${new Date(item.createTime).toLocaleString()}</div>
+                    <div class="h-text">“${item.inputText}”</div>
+                    <span class="badge">${item.label}</span>
+                    <div class="h-advice">建议：${item.advice}</div>`;
+                list.appendChild(card);
+            });
+
+            // 渲染图表与统计
+            if(cachedHistoryData.length > 0) {
+                document.getElementById('chart-section').style.display = 'block';
+                renderCharts(cachedHistoryData);
+            } else {
+                document.getElementById('chart-section').style.display = 'none';
+            }
+
+        } catch(e) { console.error("加载历史失败", e); }
+    }
+
+    // 将情绪转化为 -100 ~ +100 的“情绪指数”，深度学习量化结果的可视化基础
+    function calcEmotionIndex(record) {
+        if (!record || !record.score) return 0;
+        let raw = parseFloat(String(record.score).replace('%', ''));
+        if (isNaN(raw)) raw = 0;
+
+        const label = record.label || '';
+
+        // 简单的正负映射：心情愉快/Positive 为正，其它视为负
+        const isPositive = (label === '心情愉快' || label === 'Positive');
+        const value = isPositive ? raw : -raw;
+
+        // 限制区间在 -100 ~ +100
+        return Math.max(-100, Math.min(100, value));
+    }
+
+    // 统计情绪分布区间（对应右侧文字说明）
+    function calcDistributionBuckets(records) {
+        const buckets = {
+            intensePositive: 0,
+            mediumPositive: 0,
+            lowPositive: 0,
+            lowNegative: 0,
+            mediumNegative: 0,
+            intenseNegative: 0
+        };
+
+        records.forEach(r => {
+            let raw = parseFloat(String(r.score).replace('%', ''));
+            if (isNaN(raw)) raw = 0;
+            const label = r.label || '';
+            const isPositive = (label === '心情愉快' || label === 'Positive');
+
+            if (isPositive) {
+                if (raw >= 90) buckets.intensePositive++;
+                else if (raw >= 60) buckets.mediumPositive++;
+                else if (raw >= 50) buckets.lowPositive++;
+                else if (raw >= 40) buckets.lowNegative++;
+                else if (raw >= 10) buckets.mediumNegative++;
+                else buckets.intenseNegative++;
+            } else {
+                // 消极时取“负向强度”，让区间更贴合直觉
+                const neg = 100 - raw; // 越大代表越消极
+                if (neg >= 90) buckets.intenseNegative++;
+                else if (neg >= 60) buckets.mediumNegative++;
+                else if (neg >= 50) buckets.lowNegative++;
+                else if (neg >= 40) buckets.lowPositive++;
+                else if (neg >= 10) buckets.mediumPositive++;
+                else buckets.intensePositive++;
+            }
+        });
+
+        return buckets;
+    }
+
+    // 生成一句简短的趋势解读文案
+    function buildTrendInsight(indices) {
+        if (!indices || indices.length === 0) return "暂无足够数据用于分析。";
+
+        const first = indices[0];
+        const last = indices[indices.length - 1];
+        const diff = last - first;
+
+        const absLast = Math.abs(last);
+
+        let level;
+        if (absLast >= 80) level = "极端";
+        else if (absLast >= 50) level = "明显";
+        else if (absLast >= 20) level = "中等";
+        else level = "轻微";
+
+        let direction;
+        if (diff > 10) direction = "整体呈上升（情绪变得更积极）";
+        else if (diff < -10) direction = "整体呈下降（情绪略趋低落）";
+        else direction = "整体波动不大，情绪相对稳定";
+
+        const finalTone = last >= 0 ? "当前整体偏积极。" : "当前整体略偏消极。";
+
+        return `情绪波动${level}，${direction} ${finalTone}`;
+    }
+
+    // 核心可视化逻辑：绘制情绪波动曲线 + 分布 + 周期分析（在保留原有 renderChart 思路的基础上全面升级）
+    function renderCharts(data) {
+        // 数据按时间倒序（最新在最前）返回，为了画趋势图，我们需要反转成时间正序
+        const sortedData = [...data].reverse();
+
+        // 1. 情绪波动曲线图（心理情绪波动曲线图）
+        const labels = sortedData.map(item => {
+            const date = new Date(item.createTime);
+            const mm = String(date.getMonth() + 1).padStart(2, '0');
+            const dd = String(date.getDate()).padStart(2, '0');
+            const hh = String(date.getHours()).padStart(2, '0');
+            const mi = String(date.getMinutes()).padStart(2, '0');
+            return `${mm}/${dd} ${hh}:${mi}`;
+        });
+
+        const indices = sortedData.map(item => calcEmotionIndex(item));
+
+        const trendCtx = document.getElementById('trendChart').getContext('2d');
+
+        if (trendChartInstance) {
+            trendChartInstance.destroy();
+        }
+
+        trendChartInstance = new Chart(trendCtx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '心理情绪指数 (正值:愉快 / 负值:低落)',
+                    data: indices,
+                    borderColor: '#1a73e8',
+                    backgroundColor: 'rgba(26, 115, 232, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.4, // 曲线平滑度
+                    fill: true,   // 填充曲线下方区域
+                    pointBackgroundColor: '#fff',
+                    pointBorderColor: '#1a73e8',
+                    pointRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: false,
+                        min: -100,
+                        max: 100,
+                        grid: { color: '#f0f0f0' },
+                        ticks: {
+                            callback: function(value) {
+                                if(value === 100) return '极佳';
+                                if(value === 0) return '平稳';
+                                if(value === -100) return '焦虑';
+                                return value;
+                            }
+                        }
+                    },
+                    x: {
+                        grid: { display: false }
+                    }
+                },
+                plugins: {
+                    legend: { display: true },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) { label += ': '; }
+                                const val = context.raw;
+                                const status = val > 0 ? "积极" : (val < 0 ? "消极" : "中性");
+                                return `${label} ${Math.abs(val).toFixed(1)}% (${status})`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // 2. 情绪分布柱状图
+        const buckets = calcDistributionBuckets(sortedData);
+
+        const distCtx = document.getElementById('distributionChart').getContext('2d');
+        if (distributionChartInstance) {
+            distributionChartInstance.destroy();
+        }
+
+        distributionChartInstance = new Chart(distCtx, {
+            type: 'bar',
+            data: {
+                labels: ['极度积极', '中度积极', '轻度积极', '轻度消极', '中度消极', '极度消极'],
+                datasets: [{
+                    label: '情绪强度出现次数',
+                    data: [
+                        buckets.intensePositive,
+                        buckets.mediumPositive,
+                        buckets.lowPositive,
+                        buckets.lowNegative,
+                        buckets.mediumNegative,
+                        buckets.intenseNegative
+                    ],
+                    backgroundColor: [
+                        '#2ecc71',
+                        '#27ae60',
+                        '#f1c40f',
+                        '#f39c12',
+                        '#e67e22',
+                        '#e74c3c'
+                    ],
+                    borderWidth: 1,
+                    borderColor: 'rgba(0,0,0,0.05)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#f0f0f0' },
+                        ticks: { precision: 0 }
+                    },
+                    x: {
+                        grid: { display: false }
+                    }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+
+        // 同步右侧文字统计
+        document.getElementById('dist-intense-positive').innerText = buckets.intensePositive;
+        document.getElementById('dist-medium-positive').innerText = buckets.mediumPositive;
+        document.getElementById('dist-low-positive').innerText = buckets.lowPositive;
+        document.getElementById('dist-low-negative').innerText = buckets.lowNegative;
+        document.getElementById('dist-medium-negative').innerText = buckets.mediumNegative;
+        document.getElementById('dist-intense-negative').innerText = buckets.intenseNegative;
+
+        // 3. 周期性分析（按星期聚合）
+        const weekdayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+        const weekdaySum = [0,0,0,0,0,0,0];
+        const weekdayCount = [0,0,0,0,0,0,0];
+
+        sortedData.forEach((item, idx) => {
+            const date = new Date(item.createTime);
+            const w = date.getDay(); // 0 ~ 6
+            const idxValue = indices[idx];
+            weekdaySum[w] += idxValue;
+            weekdayCount[w] += 1;
+        });
+
+        const weekdayAvg = weekdaySum.map((s, i) => {
+            if (!weekdayCount[i]) return 0;
+            return parseFloat((s / weekdayCount[i]).toFixed(1));
+        });
+
+        const weeklyCtx = document.getElementById('weeklyChart').getContext('2d');
+        if (weeklyChartInstance) {
+            weeklyChartInstance.destroy();
+        }
+
+        weeklyChartInstance = new Chart(weeklyCtx, {
+            type: 'line',
+            data: {
+                labels: weekdayNames,
+                datasets: [{
+                    label: '各星期日均情绪指数',
+                    data: weekdayAvg,
+                    borderColor: '#8e44ad',
+                    backgroundColor: 'rgba(142, 68, 173, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.4,
+                    fill: true,
+                    pointBackgroundColor: '#fff',
+                    pointBorderColor: '#8e44ad',
+                    pointRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        min: -100,
+                        max: 100,
+                        grid: { color: '#f0f0f0' }
+                    },
+                    x: {
+                        grid: { display: false }
+                    }
+                },
+                plugins: {
+                    legend: { display: true }
+                }
+            }
+        });
+
+        // 4. 顶部统计卡片（积极/消极次数、平均情绪指数、总记录数）
+        const total = sortedData.length;
+        let positiveCnt = 0;
+        let negativeCnt = 0;
+        sortedData.forEach(r => {
+            const label = r.label || '';
+            const isPositive = (label === '心情愉快' || label === 'Positive');
+            if (isPositive) positiveCnt++;
+            else negativeCnt++;
+        });
+
+        const avgIndex = indices.length ? (indices.reduce((a,b)=>a+b,0) / indices.length) : 0;
+
+        document.getElementById('stat-positive').innerText = positiveCnt;
+        document.getElementById('stat-negative').innerText = negativeCnt;
+        document.getElementById('stat-count').innerText = total;
+
+        const posPct = total ? Math.round(positiveCnt / total * 100) : 0;
+        const negPct = total ? Math.round(negativeCnt / total * 100) : 0;
+
+        document.getElementById('stat-positive-pct').innerText = posPct + '%';
+        document.getElementById('stat-negative-pct').innerText = negPct + '%';
+        document.getElementById('stat-avg').innerText = (avgIndex >= 0 ? '+' : '') + avgIndex.toFixed(1);
+
+        document.getElementById('stats-section').style.display = 'block';
+
+        // 5. 文案化趋势洞察
+        document.getElementById('trend-insight').innerText = buildTrendInsight(indices);
+    }
+
+    // 选项卡切换逻辑（保留原有结构并实现真正切换）
+    function switchTab(tabName) {
+        // 视图切换
+        const views = {
+            trend: document.getElementById('trend-view'),
+            distribution: document.getElementById('distribution-view'),
+            weekly: document.getElementById('weekly-view')
+        };
+
+        Object.keys(views).forEach(key => {
+            if (key === tabName) {
+                views[key].classList.add('active');
+            } else {
+                views[key].classList.remove('active');
+            }
+        });
+
+        // 按钮激活态
+        const buttons = document.querySelectorAll('.tab-buttons .tab-btn');
+        buttons.forEach(btn => {
+            if (btn.textContent.includes('情绪波动趋势') && tabName === 'trend') {
+                btn.classList.add('active');
+            } else if (btn.textContent.includes('情绪分布热力') && tabName === 'distribution') {
+                btn.classList.add('active');
+            } else if (btn.textContent.includes('周期性分析') && tabName === 'weekly') {
+                btn.classList.add('active');
+            } else if (!btn.textContent.includes('导出报告')) {
+                btn.classList.remove('active');
+            }
+        });
+    }
+
+    // 导出当前历史数据 + 指标的 JSON 报告，便于演示/归档
+    function exportReport() {
+        if (!cachedHistoryData || cachedHistoryData.length === 0) {
+            alert("暂无可导出的历史数据。");
+            return;
+        }
+
+        const exportPayload = {
+            generatedAt: new Date().toISOString(),
+            recordCount: cachedHistoryData.length,
+            records: cachedHistoryData,
+        };
+
+        const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const ts = new Date();
+        const name = `psy_ai_report_${ts.getFullYear()}${String(ts.getMonth()+1).padStart(2,'0')}${String(ts.getDate()).padStart(2,'0')}_${String(ts.getHours()).padStart(2,'0')}${String(ts.getMinutes()).padStart(2,'0')}.json`;
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    async function startAnalysis() {
+        const text = document.getElementById('mood-text').value;
+        const userId = localStorage.getItem('userId');
+        if (!text) return alert("写点内容吧");
+
+        const btn = document.getElementById('analyze-btn');
+        const spinner = document.getElementById('btn-spinner');
+        btn.disabled = true; spinner.style.display = 'inline-block';
+
+        try {
+            const response = await fetch(`${PSY_API}/analyze`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text, userId: userId ? parseInt(userId) : null })
+            });
+            const data = await response.json();
+            if (data.status === "success") {
+                document.getElementById('result-area').style.display = 'block';
+                // 动态改变标签颜色以增强视觉反馈
+                const labelSpan = document.getElementById('res-label');
+                labelSpan.innerText = data.result.label;
+                
+                // 根据情感类型变换颜色（扁平化设计配色）
+                if(data.result.label.includes("积极")) labelSpan.style.background = "#34a853";
+                else if(data.result.label.includes("压力") || data.result.label.includes("焦虑")) labelSpan.style.background = "#ea4335";
+                else labelSpan.style.background = "#1a73e8";
+
+                document.getElementById('res-advice').innerText = data.result.advice;
+                loadData(); // 刷新走势图和历史记录 
+            }
+        } catch (e) { alert("AI引擎或后端未响应"); }
+        finally { btn.disabled = false; spinner.style.display = 'none'; }
+    }
+</script>
+</body>
+</html>
